@@ -402,21 +402,28 @@ function msg(e){var c=(e&&e.code)||"";
 $("lin").onclick=function(){$("lerr").textContent="";signInWithEmailAndPassword(auth,$("lem").value.trim(),$("lpw").value).catch(function(e){$("lerr").textContent=msg(e)})};
 $("lnew").onclick=function(){$("lerr").textContent="";createUserWithEmailAndPassword(auth,$("lem").value.trim(),$("lpw").value).catch(function(e){$("lerr").textContent=msg(e)})};
 $("out").onclick=function(){signOut(auth).then(function(){try{localStorage.removeItem("financas-v2")}catch(e){}location.reload()})};
-onAuthStateChanged(auth,function(u){$("login").hidden=!!u;
+onAuthStateChanged(auth,function(u){$("login").hidden=!!u;if(u)pushState(true);
   if(u&&!resolved){resolved=true;window.__fbres({use:function(n){return Promise.resolve(n==="db"?db:n==="assets"?assets:null)}})}});
 var VAPID="BIpxg8962E0EnK_SrYDNUEJEiS62rFTT61JjmKWM6qLsroot6XXx1jJ3a78WVNzZgmPE8EutgVMCNVCdFqRFH8U";
-$("push").onclick=async function(){
+async function pushState(auto){
+  var b=$("push");
   try{
-    if(!("Notification" in window)||!(await isSupported())){$("sync").textContent="Este aparelho não aceita notificações aqui. No iPhone, instale o app na tela inicial.";return}
-    var p=await Notification.requestPermission();
-    if(p!=="granted"){$("sync").textContent="Notificações bloqueadas. Libere nas configurações do navegador.";return}
+    if(!("Notification" in window)||!(await isSupported())){b.textContent="Notificações indisponíveis neste aparelho";return false}
+    if(Notification.permission==="denied"){b.textContent="Notificações bloqueadas no aparelho";return false}
+    if(Notification.permission!=="granted"){b.textContent="Ativar notificações neste aparelho";return false}
     var reg=await navigator.serviceWorker.ready;
     var tk=await getToken(getMessaging(app),{vapidKey:VAPID,serviceWorkerRegistration:reg});
     if(!tk)throw new Error("sem token");
     var id=tk.slice(-40).replace(/[^A-Za-z0-9_-]/g,"_");
     setDoc(doc(fs,"tokens",id),{t:tk,u:(auth.currentUser&&auth.currentUser.email)||"",ts:Date.now()}).catch(function(){});
-    $("sync").textContent="Notificações ativadas neste aparelho";
-  }catch(e){$("sync").textContent="Não foi possível ativar as notificações"}
+    b.textContent="Notificações ativadas neste aparelho ✓";return true;
+  }catch(e){b.textContent="Ativar notificações neste aparelho";if(!auto)$("sync").textContent="Não foi possível ativar as notificações";return false}
+}
+$("push").onclick=async function(){
+  if(!("Notification" in window)){$("sync").textContent="Este aparelho não aceita notificações aqui. No iPhone, instale o app na tela inicial.";return}
+  if(Notification.permission==="default"){try{await Notification.requestPermission()}catch(e){}}
+  if(Notification.permission==="denied"){$("sync").textContent="Notificações bloqueadas. Libere nas configurações do aparelho.";return}
+  if(await pushState(false))$("sync").textContent="Notificações ativadas neste aparelho";
 };
 window.addEventListener("offline",function(){$("sync").textContent="Sem internet: salvando no aparelho"});
 window.addEventListener("online",function(){$("sync").textContent="Contas compartilhadas"});

@@ -35,7 +35,8 @@ const brl = n => Number(n).toLocaleString("pt-BR", { style: "currency", currency
     data: { title, body },
     webpush: { headers: { Urgency: "high", TTL: "43200" } }
   });
+  r.responses.forEach(x => { if (!x.success) console.log("Falha:", x.error.code, x.error.message); });
   await Promise.all(r.responses.map((x, i) =>
-    (!x.success && /not-registered|invalid-argument|invalid-registration/.test(x.error.code)) ? docs[i].ref.delete() : null));
+    (!x.success && /registration-token-not-registered/.test(x.error.code)) ? docs[i].ref.delete() : null));
   console.log(r.successCount + " enviadas, " + r.failureCount + " falharam. " + title + ": " + body);
 })().catch(e => { console.error(e); process.exit(1); });
