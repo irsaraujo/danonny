@@ -161,6 +161,12 @@ form input[type=text],form input[type=number],form input[type=date],form select,
 <div id="cats"></div>
 <h2>Despesas do mês</h2>
 <ul id="rlist"></ul>
+<h2>Avisos de vencimento</h2>
+<p class="note">Receba uma notificação às 8h no dia em que uma conta vence. Toque uma vez em cada aparelho.</p>
+<button class="go" id="push" type="button" style="width:100%">Ativar notificações neste aparelho</button>
+<h2>Lembretes no calendário</h2>
+<p class="note">Cria um arquivo com as contas a pagar. Abra no celular para colocar no calendário, com aviso às 9h do dia do vencimento.</p>
+<button class="go" id="ics" type="button" style="width:100%">Gerar lembretes para o calendário</button>
 <h2>Backup</h2>
 <div class="three"><button class="no" id="exp" type="button">Exportar</button><button class="no" id="imp" type="button">Importar</button><button class="no" id="out" type="button">Sair</button></div>
 </section>
@@ -272,6 +278,17 @@ picker.addEventListener("change",function(){var f=picker.files&&picker.files[0];
 if(!AS){$("sync").textContent="Anexar comprovante não está disponível para você";return}
 $("sync").textContent="Enviando comprovante...";
 AS.upload(f).then(function(r){S.tx.forEach(function(x){if(String(x.id)===id)x.rc=(x.rc||[]).concat([{id:r.id,n:f.name}])});$("sync").textContent=base();render()}).catch(function(){$("sync").textContent="Não foi possível enviar o comprovante"})});
+$("ics").onclick=function(){var t=today(),n0=new Date();
+for(var i=0;i<4;i++){ensureFixed(ym(new Date(n0.getFullYear(),n0.getMonth()+i,1)))}
+var L=S.tx.filter(function(x){return x.t==="out"&&!x.paid&&x.d>=t}).sort(function(a,b){return a.d<b.d?-1:1});
+if(!L.length){$("sync").textContent="Nenhuma conta a pagar para lembrar";return}
+function ics(s){return String(s).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n")}
+var o=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//danonny//PT","CALSCALE:GREGORIAN"],st=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
+L.forEach(function(x){var d=x.d.replace(/-/g,"");
+o.push("BEGIN:VEVENT","UID:"+String(x.id).replace(/[^A-Za-z0-9_-]/g,"")+"@danonny","DTSTAMP:"+st,"DTSTART:"+d+"T090000","DTEND:"+d+"T093000","SUMMARY:"+ics("Vence hoje: "+x.n+" - "+brl(x.v)),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+ics(x.n),"TRIGGER:PT0S","END:VALARM","END:VEVENT")});
+o.push("END:VCALENDAR");
+var b=new Blob([o.join("\r\n")],{type:"text/calendar"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="danonny-contas.ics";document.body.appendChild(a);a.click();a.remove();
+$("sync").textContent=L.length+" contas no arquivo do calend\u00e1rio"};
 $("exp").onclick=function(){var b=new Blob([JSON.stringify({tx:S.tx,fx:S.fx,gone:S.gone})],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="danonny-backup.json";document.body.appendChild(a);a.click();a.remove()};
 var imp=document.createElement("input");imp.type="file";imp.accept=".json,application/json";imp.hidden=true;document.body.appendChild(imp);
 $("imp").onclick=function(){imp.value="";imp.click()};
@@ -321,6 +338,7 @@ if(window.claude&&claude.use){claude.use("assets").then(function(a){AS=a}).catch
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,getDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getMessaging,getToken,isSupported} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 
 var firebaseConfig={
   apiKey:"AIzaSyA6F0rapapIR4rbqPPLLho06lzvyEbEgYI",
@@ -386,6 +404,20 @@ $("lnew").onclick=function(){$("lerr").textContent="";createUserWithEmailAndPass
 $("out").onclick=function(){signOut(auth).then(function(){try{localStorage.removeItem("financas-v2")}catch(e){}location.reload()})};
 onAuthStateChanged(auth,function(u){$("login").hidden=!!u;
   if(u&&!resolved){resolved=true;window.__fbres({use:function(n){return Promise.resolve(n==="db"?db:n==="assets"?assets:null)}})}});
+var VAPID="BIpxg8962E0EnK_SrYDNUEJEiS62rFTT61JjmKWM6qLsroot6XXx1jJ3a78WVNzZgmPE8EutgVMCNVCdFqRFH8U";
+$("push").onclick=async function(){
+  try{
+    if(!("Notification" in window)||!(await isSupported())){$("sync").textContent="Este aparelho não aceita notificações aqui. No iPhone, instale o app na tela inicial.";return}
+    var p=await Notification.requestPermission();
+    if(p!=="granted"){$("sync").textContent="Notificações bloqueadas. Libere nas configurações do navegador.";return}
+    var reg=await navigator.serviceWorker.ready;
+    var tk=await getToken(getMessaging(app),{vapidKey:VAPID,serviceWorkerRegistration:reg});
+    if(!tk)throw new Error("sem token");
+    var id=tk.slice(-40).replace(/[^A-Za-z0-9_-]/g,"_");
+    setDoc(doc(fs,"tokens",id),{t:tk,u:(auth.currentUser&&auth.currentUser.email)||"",ts:Date.now()}).catch(function(){});
+    $("sync").textContent="Notificações ativadas neste aparelho";
+  }catch(e){$("sync").textContent="Não foi possível ativar as notificações"}
+};
 window.addEventListener("offline",function(){$("sync").textContent="Sem internet: salvando no aparelho"});
 window.addEventListener("online",function(){$("sync").textContent="Contas compartilhadas"});
 if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").catch(function(){})}
