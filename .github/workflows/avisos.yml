@@ -1,7 +1,7 @@
 name: Avisos de vencimento
 on:
   schedule:
-    - cron: "0 11 * * *"
+    - cron: "23 9 * * *"
   workflow_dispatch:
 jobs:
   avisar:
