@@ -3,7 +3,19 @@ admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.F
 const db = admin.firestore();
 const brl = n => Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+async function esperar() {
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") return;
+  const p = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date());
+  const [h, m, s] = p.split(":").map(Number);
+  const falta = 8 * 3600 - (h * 3600 + m * 60 + s);
+  if (falta > 0 && falta < 3 * 3600) {
+    console.log("Esperando " + Math.round(falta / 60) + " min ate as 8h");
+    await new Promise(r => setTimeout(r, falta * 1000));
+  }
+}
+
 (async () => {
+  await esperar();
   const iso = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
   const ym = iso.slice(0, 7), dia = Number(iso.slice(8));
   const last = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0).getDate();
